@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SkillOrbit Drive</title>
+<style>
+:root{--bg:#eef3f8;--card:#fff;--ink:#12263f;--mute:#566b85;--accent:#1d5fd1;--bad:#b3261e;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1a2a;--card:#18263b;--ink:#e8eef7;--mute:#9fb0c8;--accent:#7fadff;--bad:#ff9b93;color-scheme:dark}}
+body{font:16px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--ink);max-width:720px;margin:auto;padding:16px}
+header,li{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+section{background:var(--card);border-radius:10px;padding:16px;margin:16px 0}
+ul{list-style:none;padding:0}li{border-top:1px solid #8884;padding:10px 0}
+small{display:block;color:var(--mute)}a{color:var(--accent)}b{overflow-wrap:anywhere}
+input,button{font:inherit;padding:8px 12px;margin:4px 0;max-width:100%}
+.del{color:var(--bad)}progress{width:100%}
+</style>
+<header><h1>SkillOrbit Drive</h1>
+{% if files is not none %}<form method="post" action="/logout"><input type="hidden" name="csrf" value="{{session.csrf}}">{{session.name}} <button>Log out</button></form>{% endif %}</header>
+{% for m in get_flashed_messages() %}<p role="alert">{{m}}</p>{% endfor %}
+{% if files is none %}
+<section><h2>Log in or create an account</h2>
+<form method="post"><input type="hidden" name="csrf" value="{{session.csrf}}">
+<input name="name" placeholder="Username" required> <input name="password" type="password" placeholder="Password (8+)" required>
+<button name="action" value="login">Log in</button> <button name="action" value="register">Create account</button></form></section>
+{% else %}
+<section><h2>Upload a file</h2>
+<form id="up"><input type="file" id="file" accept="{{accept}}" required> <button>Upload</button></form>
+<small>Up to {{max_mb}} MB: {{accept}}</small>
+<progress id="bar" max="100" value="0" hidden></progress><p id="msg" role="status"></p></section>
+<section><h2>Your files</h2><ul>
+{% for f in files %}<li><div><b>{{f.name}}</b><small>{{f.type}}<br>{{f.size|filesizeformat}}, {{f.when}}</small></div>
+<form method="post" action="/delete/{{f.name}}" onsubmit="return confirm('Delete this file permanently?')">
+<input type="hidden" name="csrf" value="{{session.csrf}}"><a href="/download/{{f.name}}">Download</a> <button class="del">Delete</button></form></li>
+{% else %}<li>No files yet. Upload your first one above.</li>{% endfor %}</ul></section>
+<script>
+up.onsubmit = e => {
+  e.preventDefault();
+  const f = file.files[0];
+  if (f.size >= {{max_mb}} * 1048576) return msg.textContent = "File must be smaller than {{max_mb}} MB.";
+  const x = new XMLHttpRequest(), data = new FormData(), btn = up.querySelector("button");
+  data.append("file", f);
+  x.open("POST", "/upload");
+  x.setRequestHeader("X-CSRF", "{{session.csrf}}");
+  x.upload.onprogress = p => bar.value = p.loaded / p.total * 100;
+  x.onload = () => {
+    if (x.status === 200 && !x.responseURL.endsWith("/login")) return location.reload();
+    try { msg.textContent = JSON.parse(x.responseText).error; } catch { msg.textContent = "Upload failed. Reload and try again."; }
+    btn.disabled = false;
+  };
+  x.onerror = () => { msg.textContent = "Network error. Check your connection."; btn.disabled = false; };
+  bar.hidden = false; btn.disabled = true; msg.textContent = "Uploading...";
+  x.send(data);
+};
+</script>
+{% endif %}
